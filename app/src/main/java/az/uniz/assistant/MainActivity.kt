@@ -41,6 +41,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var lastLocation: Location? = null
     private val io = Executors.newSingleThreadExecutor()
     private val audioRequest = 11
+    private val speechUiRequest = 13
     private val locationRequest = 12
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -162,16 +163,42 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun listen() {
-        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            say("Bu cihazda Android səs tanıma xidməti əlçatan deyil. Telefonun səs tanıma xidmətini yoxlayın.")
-            return
-        }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), audioRequest)
             return
         }
-        speechAttempt = 0
-        startRecognition("az-AZ", preferGoogle = true)
+        // Use Android's system speech-recognition activity rather than binding
+        // directly to SpeechRecognizer; this is a separate route from the failing service connection.
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "az-AZ")
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "az-AZ")
+            putExtra(RecognizerIntent.EXTRA_ONLY_RETURN_LANGUAGE_PREFERENCE, true)
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "Azərbaycan dilində danışın")
+        }
+        try {
+            status.text = "Azərbaycan dilində səs tanıma açılır..."
+            startActivityForResult(intent, speechUiRequest)
+        } catch (e: Exception) {
+            status.text = "Səs tanıma açıla bilmədi"
+            addLine("Sistem", "Android səs tanıma pəncərəsi açıla bilmədi. Google tətbiqinin səs tanıma xidməti aktiv olmalıdır.")
+        }
+    }
+
+    @Deprecated("Deprecated in Android API; retained for compatibility with the current activity-result flow")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != speechUiRequest) return
+        if (resultCode == RESULT_OK) {
+            val heard = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+            status.text = "Hazır"
+            if (!heard.isNullOrBlank()) command(heard)
+            else addLine("Sistem", "Səs eşidildi, amma sözlər tanınmadı. Bir daha danışın.")
+        } else {
+            status.text = "Səs tanıma dayandırıldı"
+            addLine("Sistem", "Səs tanıma pəncərəsi nəticə qaytarmadı. Xidmət ləğv edildi və ya xəta baş verdi.")
+        }
     }
 
     private fun startRecognition(language: String, preferGoogle: Boolean) {
