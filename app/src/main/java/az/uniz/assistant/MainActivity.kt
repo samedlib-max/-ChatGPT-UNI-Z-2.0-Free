@@ -96,7 +96,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setTextColor(0xFFE8EEF7.toInt())
             setPadding(12, 12, 12, 12)
         }
-        scroll.addView(log, ScrollView.LayoutParams(-1, -2))
+        scroll.addView(log, android.widget.FrameLayout.LayoutParams(-1, -2))
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
     }
