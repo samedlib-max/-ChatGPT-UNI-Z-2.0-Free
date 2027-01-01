@@ -8,6 +8,8 @@ import android.location.Location
 import android.location.LocationManager
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -31,6 +33,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var log: TextView
     private lateinit var tts: TextToSpeech
     private var recognizer: SpeechRecognizer? = null
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var speechAttempt = 0
     private var lastLocation: Location? = null
     private val io = Executors.newSingleThreadExecutor()
     private val audioRequest = 11
@@ -152,40 +156,90 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun listen() {
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            say("Bu cihazda səs tanıma xidməti tapılmadı.")
+            say("Bu cihazda Android səs tanıma xidməti əlçatan deyil. Telefonun səs tanıma xidmətini yoxlayın.")
             return
         }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), audioRequest)
             return
         }
-        recognizer?.destroy()
-        recognizer = SpeechRecognizer.createSpeechRecognizer(this)
-        recognizer?.setRecognitionListener(object : RecognitionListener {
-            override fun onReadyForSpeech(params: Bundle?) { status.text = "Dinləyirəm..." }
-            override fun onBeginningOfSpeech() {}
-            override fun onRmsChanged(rmsdB: Float) {}
-            override fun onBufferReceived(buffer: ByteArray?) {}
-            override fun onEndOfSpeech() { status.text = "Emal olunur..." }
-            override fun onError(error: Int) {
-                status.text = "Səs xətası: " + error
-                addLine("Sistem", "Səs tanınmadı. Azərbaycan dili dəstəyi və interneti yoxlayın.")
+        speechAttempt = 0
+        startRecognition("az-AZ")
+    }
+
+    private fun startRecognition(language: String) {
+        try {
+            recognizer?.cancel()
+            recognizer?.destroy()
+            recognizer = SpeechRecognizer.createSpeechRecognizer(this)
+            val activeRecognizer = recognizer ?: throw IllegalStateException("SpeechRecognizer yaradılmadı")
+            activeRecognizer.setRecognitionListener(object : RecognitionListener {
+                override fun onReadyForSpeech(params: Bundle?) {
+                    status.text = if (language == "az-AZ") "Dinləyirəm... (Azərbaycan dili)" else "Yenidən dinləyirəm... (Türk dili)"
+                }
+                override fun onBeginningOfSpeech() {}
+                override fun onRmsChanged(rmsdB: Float) {}
+                override fun onBufferReceived(buffer: ByteArray?) {}
+                override fun onEndOfSpeech() { status.text = "Emal olunur..." }
+                override fun onError(error: Int) {
+                    if (recognizer === activeRecognizer) recognizer = null
+                    try { activeRecognizer.destroy() } catch (_: Exception) {}
+                    if (error == SpeechRecognizer.ERROR_SERVER_DISCONNECTED && speechAttempt == 0) {
+                        speechAttempt = 1
+                        status.text = "Səs xidməti yenidən qoşulur..."
+                        addLine("Sistem", "Səs xidməti əlaqəni kəsdi. Türk dili ehtiyat rejimi sınanır.")
+                        mainHandler.postDelayed({
+                            if (!isFinishing && !isDestroyed) startRecognition("tr-TR")
+                        }, 700)
+                    } else {
+                        status.text = "Səs xətası: $error"
+                        addLine("Sistem", speechErrorMessage(error))
+                    }
+                }
+                override fun onResults(results: Bundle?) {
+                    if (recognizer === activeRecognizer) recognizer = null
+                    try { activeRecognizer.destroy() } catch (_: Exception) {}
+                    status.text = "Hazır"
+                    speechAttempt = 0
+                    val heard = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+                    if (!heard.isNullOrBlank()) command(heard)
+                    else addLine("Sistem", "Səs eşidildi, amma sözlər tanınmadı. Bir daha danışın.")
+                }
+                override fun onPartialResults(partialResults: Bundle?) {}
+                override fun onEvent(eventType: Int, params: Bundle?) {}
+            })
+            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, language)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, language)
+                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
             }
-            override fun onResults(results: Bundle?) {
-                status.text = "Hazır"
-                val heard = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
-                if (!heard.isNullOrBlank()) command(heard)
+            activeRecognizer.startListening(intent)
+        } catch (e: Exception) {
+            recognizer?.let {
+                try { it.destroy() } catch (_: Exception) {}
             }
-            override fun onPartialResults(partialResults: Bundle?) {}
-            override fun onEvent(eventType: Int, params: Bundle?) {}
-        })
-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "az-AZ")
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "az-AZ")
+            recognizer = null
+            status.text = "Səs sistemi başlatılmadı"
+            addLine("Sistem", "Səs tanıma başlatma xətası: " + (e.message ?: "naməlum xəta"))
         }
-        try { recognizer?.startListening(intent) }
-        catch (e: Exception) { say("Mikrofonu başlatmaq mümkün olmadı.") }
+    }
+
+    private fun speechErrorMessage(error: Int): String {
+        return when (error) {
+            SpeechRecognizer.ERROR_AUDIO -> "Mikrofonun audio axınında xəta var."
+            SpeechRecognizer.ERROR_CLIENT -> "Səs tanıma müştəri xətası baş verdi. Mikrofon düyməsini yenidən basın."
+            SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Mikrofon icazəsi yoxdur."
+            SpeechRecognizer.ERROR_NETWORK -> "Səs tanıma şəbəkə xətası verdi. İnterneti yoxlayın."
+            SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "Səs tanıma serverindən cavab gecikdi."
+            SpeechRecognizer.ERROR_NO_MATCH -> "Danışıq tanınmadı. Daha aydın və bir qədər yaxın danışın."
+            SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "Səs tanıma xidməti məşğuldur. Bir neçə saniyə sonra yenidən sınayın."
+            SpeechRecognizer.ERROR_SERVER -> "Səs tanıma serverində xəta baş verdi."
+            SpeechRecognizer.ERROR_SERVER_DISCONNECTED -> "Səs tanıma xidməti əlaqəni kəsdi. Tətbiqi yenidən açın."
+            SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "Danışıq eşidilmədi. Mikrofon düyməsini basıb yenidən danışın."
+            else -> "Səs tanınmadı. Xəta kodu: $error"
+        }
     }
 
     private fun command(raw: String) {
