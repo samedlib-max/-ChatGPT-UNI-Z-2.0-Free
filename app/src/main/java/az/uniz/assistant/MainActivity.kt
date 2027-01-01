@@ -34,7 +34,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var tts: TextToSpeech
     private var recognizer: SpeechRecognizer? = null
     private val mainHandler = Handler(Looper.getMainLooper())
-    private var speechAttempt = 0
+    private var azTtsAvailable = false
     private var lastLocation: Location? = null
     private val io = Executors.newSingleThreadExecutor()
     private val audioRequest = 11
@@ -142,15 +142,19 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun say(text: String) {
         addLine("UNI-Z AI", text)
-        if (::tts.isInitialized) tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "uniz_reply")
+        if (::tts.isInitialized && azTtsAvailable) tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "uniz_reply")
     }
 
     override fun onInit(result: Int) {
         if (result == TextToSpeech.SUCCESS) {
             val az = tts.setLanguage(Locale("az", "AZ"))
-            if (az == TextToSpeech.LANG_MISSING_DATA || az == TextToSpeech.LANG_NOT_SUPPORTED) {
-                tts.setLanguage(Locale("tr", "TR"))
+            azTtsAvailable = az != TextToSpeech.LANG_MISSING_DATA &&
+                az != TextToSpeech.LANG_NOT_SUPPORTED
+            if (!azTtsAvailable) {
+                addLine("Sistem", "Bu cihazda Azərbaycan dilində səs paketi mövcud deyil. Türk dilinə keçid söndürülüb.")
             }
+        } else {
+            addLine("Sistem", "Mətnin səsləndirilməsi xidməti başlatılmadı.")
         }
     }
 
@@ -175,7 +179,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val activeRecognizer = recognizer ?: throw IllegalStateException("SpeechRecognizer yaradılmadı")
             activeRecognizer.setRecognitionListener(object : RecognitionListener {
                 override fun onReadyForSpeech(params: Bundle?) {
-                    status.text = if (language == "az-AZ") "Dinləyirəm... (Azərbaycan dili)" else "Yenidən dinləyirəm... (Türk dili)"
+                    status.text = "Dinləyirəm... (Azərbaycan dili)"
                 }
                 override fun onBeginningOfSpeech() {}
                 override fun onRmsChanged(rmsdB: Float) {}
@@ -184,17 +188,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 override fun onError(error: Int) {
                     if (recognizer === activeRecognizer) recognizer = null
                     try { activeRecognizer.destroy() } catch (_: Exception) {}
-                    if (error == SpeechRecognizer.ERROR_SERVER_DISCONNECTED && speechAttempt == 0) {
-                        speechAttempt = 1
-                        status.text = "Səs xidməti yenidən qoşulur..."
-                        addLine("Sistem", "Səs xidməti əlaqəni kəsdi. Türk dili ehtiyat rejimi sınanır.")
-                        mainHandler.postDelayed({
-                            if (!isFinishing && !isDestroyed) startRecognition("tr-TR")
-                        }, 700)
-                    } else {
-                        status.text = "Səs xətası: $error"
-                        addLine("Sistem", speechErrorMessage(error))
-                    }
+                    status.text = "Səs xətası: $error"
+                    addLine("Sistem", speechErrorMessage(error))
                 }
                 override fun onResults(results: Bundle?) {
                     if (recognizer === activeRecognizer) recognizer = null
