@@ -33,6 +33,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var log: TextView
     private lateinit var tts: TextToSpeech
     private var recognizer: SpeechRecognizer? = null
+    private var speechAttempt = 0
     private val mainHandler = Handler(Looper.getMainLooper())
     private var azTtsAvailable = false
     private var lastLocation: Location? = null
