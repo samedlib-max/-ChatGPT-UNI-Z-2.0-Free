@@ -44,76 +44,92 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun buildUi() {
+        // Scrollable layout with generous spacing for car displays and large system fonts.
+        val page = ScrollView(this).apply {
+            isFillViewport = true
+            setBackgroundColor(0xFF101827.toInt())
+        }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(20, 14, 20, 14)
+            setPadding(24, 20, 24, 24)
             setBackgroundColor(0xFF101827.toInt())
         }
 
         root.addView(TextView(this).apply {
             text = "UNI-Z AI  •  FREE"
-            textSize = 30f
+            textSize = 26f
             gravity = Gravity.CENTER
             setTextColor(0xFFFFFFFF.toInt())
-        }, LinearLayout.LayoutParams(-1, 58))
+            includeFontPadding = true
+        }, LinearLayout.LayoutParams(-1, 64))
 
         status = TextView(this).apply {
             text = "İnternet bağlantısı tələb olunur"
-            textSize = 19f
+            textSize = 17f
             gravity = Gravity.CENTER
             setTextColor(0xFF9DB4D0.toInt())
             maxLines = 2
+            setPadding(8, 8, 8, 16)
         }
-        root.addView(status, LinearLayout.LayoutParams(-1, 50))
+        root.addView(status, LinearLayout.LayoutParams(-1, -2))
 
-        // Two large buttons per row: readable on landscape car displays.
         val row1 = LinearLayout(this)
         addButton(row1, "🎙 DANIŞ") { listen() }
         addButton(row1, "📍 MÖVQE") { locate() }
-        root.addView(row1, LinearLayout.LayoutParams(-1, 78))
+        root.addView(row1, LinearLayout.LayoutParams(-1, 82).apply {
+            setMargins(0, 8, 0, 8)
+        })
 
         val row2 = LinearLayout(this)
         addButton(row2, "☀ HAVA") { weather() }
         addButton(row2, "YAXINLIQ") { nearby("restaurant") }
-        root.addView(row2, LinearLayout.LayoutParams(-1, 62))
+        root.addView(row2, LinearLayout.LayoutParams(-1, 82).apply {
+            setMargins(0, 8, 0, 8)
+        })
 
         val row3 = LinearLayout(this)
         addButton(row3, "WAZE") { openWaze() }
         addButton(row3, "YOUTUBE") { openYouTube("YouTube") }
-        root.addView(row3, LinearLayout.LayoutParams(-1, 62))
+        root.addView(row3, LinearLayout.LayoutParams(-1, 82).apply {
+            setMargins(0, 8, 0, 8)
+        })
 
         val row4 = LinearLayout(this)
         addButton(row4, "SAAT") { say("Cihazın yerli vaxtı: " + SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())) }
         addButton(row4, "TƏMİZLƏ") { log.text = "" }
-        root.addView(row4, LinearLayout.LayoutParams(-1, 62))
+        root.addView(row4, LinearLayout.LayoutParams(-1, 82).apply {
+            setMargins(0, 8, 0, 16)
+        })
 
-        val scroll = ScrollView(this).apply {
-            isFillViewport = true
-        }
         log = TextView(this).apply {
-            textSize = 23f
+            textSize = 18f
             setTextColor(0xFFE8EEF7.toInt())
-            setPadding(12, 12, 12, 12)
+            setPadding(16, 18, 16, 18)
+            setLineSpacing(8f, 1.15f)
+            includeFontPadding = true
         }
-        scroll.addView(log, android.widget.FrameLayout.LayoutParams(-1, -2))
-        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-        setContentView(root)
+        root.addView(log, LinearLayout.LayoutParams(-1, -2))
+        page.addView(root, ScrollView.LayoutParams(-1, -2))
+        setContentView(page)
     }
 
     private fun addButton(row: LinearLayout, label: String, action: () -> Unit) {
         row.addView(Button(this).apply {
             text = label
-            textSize = 22f
+            textSize = 17f
             isAllCaps = false
             minHeight = 0
             minWidth = 0
-            maxLines = 2
+            maxLines = 1
+            setSingleLine(true)
             gravity = Gravity.CENTER
-            includeFontPadding = false
-            setPadding(10, 8, 10, 8)
+            includeFontPadding = true
+            setPadding(8, 8, 8, 8)
             setOnClickListener { action() }
-        }, LinearLayout.LayoutParams(0, -1, 1f).apply { setMargins(5, 4, 5, 4) })
+        }, LinearLayout.LayoutParams(0, -1, 1f).apply {
+            setMargins(8, 0, 8, 0)
+        })
     }
 
     private fun addLine(who: String, text: String) {
