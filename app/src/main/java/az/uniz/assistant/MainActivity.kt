@@ -16,7 +16,10 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.view.Gravity
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
 import android.widget.Button
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -32,6 +35,7 @@ import org.json.JSONObject
 class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var status: TextView
     private lateinit var log: TextView
+    private lateinit var commandInput: EditText
     private lateinit var tts: TextToSpeech
     private var recognizer: SpeechRecognizer? = null
     private var speechAttempt = 0
@@ -81,6 +85,35 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setPadding(8, 8, 8, 16)
         }
         root.addView(status, LinearLayout.LayoutParams(-1, -2))
+
+        commandInput = EditText(this).apply {
+            hint = "Əmr söyləyin və ya yazın"
+            textSize = 18f
+            singleLine = true
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            imeOptions = EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_EXTRACT_UI
+            setTextColor(0xFFFFFFFF.toInt())
+            setHintTextColor(0xFF9DB4D0.toInt())
+            setPadding(18, 14, 18, 14)
+            setOnEditorActionListener { _, actionId, _ ->
+                if (actionId == EditorInfo.IME_ACTION_DONE ||
+                    actionId == EditorInfo.IME_ACTION_GO ||
+                    actionId == EditorInfo.IME_ACTION_SEND) {
+                    val spokenCommand = text.toString().trim()
+                    (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager)
+                        .hideSoftInputFromWindow(windowToken, 0)
+                    if (spokenCommand.isNotBlank()) {
+                        setText("")
+                        command(spokenCommand)
+                    }
+                    true
+                } else false
+            }
+        }
+        root.addView(commandInput, LinearLayout.LayoutParams(-1, 64).apply {
+            setMargins(0, 8, 0, 8)
+        })
 
         val row1 = LinearLayout(this)
         addButton(row1, "🎙 DANIŞ") { listen() }
@@ -167,21 +200,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), audioRequest)
             return
         }
-        // Use Android's system speech-recognition activity rather than binding
-        // directly to SpeechRecognizer; this is a separate route from the failing service connection.
-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "az-AZ")
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "az-AZ")
-            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
-            putExtra(RecognizerIntent.EXTRA_PROMPT, "Azərbaycan dilində danışın")
-        }
-        try {
-            status.text = "Azərbaycan dilində səs tanıma açılır..."
-            startActivityForResult(intent, speechUiRequest)
-        } catch (e: Exception) {
-            status.text = "Səs tanıma açıla bilmədi"
-            addLine("Sistem", "Android səs tanıma pəncərəsi açıla bilmədi. Google tətbiqinin səs tanıma xidməti aktiv olmalıdır.")
+        // The Google recognition activity displayed text but did not return a result
+        // on this device. Use the working Android keyboard dictation path instead.
+        status.text = "Klaviatura mikrofonuna toxunun və Azərbaycan dilində danışın"
+        commandInput.requestFocus()
+        commandInput.post {
+            val keyboard = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
+            keyboard.showSoftInput(commandInput, InputMethodManager.SHOW_IMPLICIT)
         }
     }
 
