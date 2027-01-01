@@ -110,7 +110,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             includeFontPadding = true
         }
         root.addView(log, LinearLayout.LayoutParams(-1, -2))
-        page.addView(root, ScrollView.LayoutParams(-1, -2))
+        page.addView(root, android.widget.FrameLayout.LayoutParams(-1, -2))
         setContentView(page)
     }
 
