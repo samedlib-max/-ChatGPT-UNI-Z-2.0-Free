@@ -47,31 +47,31 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(16, 8, 16, 8)
+            setPadding(20, 14, 20, 14)
             setBackgroundColor(0xFF101827.toInt())
         }
 
         root.addView(TextView(this).apply {
             text = "UNI-Z AI  •  FREE"
-            textSize = 23f
+            textSize = 30f
             gravity = Gravity.CENTER
             setTextColor(0xFFFFFFFF.toInt())
-        }, LinearLayout.LayoutParams(-1, 48))
+        }, LinearLayout.LayoutParams(-1, 58))
 
         status = TextView(this).apply {
             text = "İnternet bağlantısı tələb olunur"
-            textSize = 15f
+            textSize = 19f
             gravity = Gravity.CENTER
             setTextColor(0xFF9DB4D0.toInt())
             maxLines = 2
         }
-        root.addView(status, LinearLayout.LayoutParams(-1, 42))
+        root.addView(status, LinearLayout.LayoutParams(-1, 50))
 
         // Two large buttons per row: readable on landscape car displays.
         val row1 = LinearLayout(this)
         addButton(row1, "🎙 DANIŞ") { listen() }
         addButton(row1, "📍 MÖVQE") { locate() }
-        root.addView(row1, LinearLayout.LayoutParams(-1, 62))
+        root.addView(row1, LinearLayout.LayoutParams(-1, 78))
 
         val row2 = LinearLayout(this)
         addButton(row2, "☀ HAVA") { weather() }
@@ -92,7 +92,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             isFillViewport = true
         }
         log = TextView(this).apply {
-            textSize = 18f
+            textSize = 23f
             setTextColor(0xFFE8EEF7.toInt())
             setPadding(12, 12, 12, 12)
         }
@@ -104,10 +104,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun addButton(row: LinearLayout, label: String, action: () -> Unit) {
         row.addView(Button(this).apply {
             text = label
-            textSize = 16f
+            textSize = 22f
             isAllCaps = false
-            minHeight = 54
-            setPadding(8, 4, 8, 4)
+            minHeight = 0
+            minWidth = 0
+            maxLines = 2
+            gravity = Gravity.CENTER
+            includeFontPadding = false
+            setPadding(10, 8, 10, 8)
             setOnClickListener { action() }
         }, LinearLayout.LayoutParams(0, -1, 1f).apply { setMargins(5, 4, 5, 4) })
     }
