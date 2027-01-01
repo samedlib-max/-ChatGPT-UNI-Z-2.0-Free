@@ -34,6 +34,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var tts: TextToSpeech
     private var recognizer: SpeechRecognizer? = null
     private var speechAttempt = 0
+    private var usingExplicitGoogleRecognizer = false
     private val mainHandler = Handler(Looper.getMainLooper())
     private var azTtsAvailable = false
     private var lastLocation: Location? = null
@@ -169,14 +170,30 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             return
         }
         speechAttempt = 0
-        startRecognition("az-AZ")
+        startRecognition("az-AZ", preferGoogle = true)
     }
 
-    private fun startRecognition(language: String) {
+    private fun startRecognition(language: String, preferGoogle: Boolean) {
         try {
             recognizer?.cancel()
             recognizer?.destroy()
-            recognizer = SpeechRecognizer.createSpeechRecognizer(this)
+            val recognitionIntent = Intent(RecognitionService.SERVICE_INTERFACE)
+            val services = packageManager.queryIntentServices(recognitionIntent, PackageManager.MATCH_ALL)
+            val googleService = services.firstOrNull {
+                it.serviceInfo?.packageName == "com.google.android.googlequicksearchbox"
+            }?.serviceInfo
+            recognizer = if (preferGoogle && googleService != null) {
+                usingExplicitGoogleRecognizer = true
+                addLine("Sistem", "Google səs tanıma xidməti seçildi.")
+                SpeechRecognizer.createSpeechRecognizer(
+                    this,
+                    android.content.ComponentName(googleService.packageName, googleService.name)
+                )
+            } else {
+                usingExplicitGoogleRecognizer = false
+                addLine("Sistem", if (googleService == null) "Google səs tanıma xidməti tapılmadı; standart xidmət istifadə olunur." else "Standart Android səs tanıma xidməti istifadə olunur.")
+                SpeechRecognizer.createSpeechRecognizer(this)
+            }
             val activeRecognizer = recognizer ?: throw IllegalStateException("SpeechRecognizer yaradılmadı")
             activeRecognizer.setRecognitionListener(object : RecognitionListener {
                 override fun onReadyForSpeech(params: Bundle?) {
@@ -189,6 +206,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 override fun onError(error: Int) {
                     if (recognizer === activeRecognizer) recognizer = null
                     try { activeRecognizer.destroy() } catch (_: Exception) {}
+                    if (error == SpeechRecognizer.ERROR_SERVER_DISCONNECTED &&
+                        usingExplicitGoogleRecognizer && speechAttempt == 0) {
+                        speechAttempt = 1
+                        addLine("Sistem", "Google xidməti əlaqəni kəsdi. Standart Android xidməti ilə bir dəfə yenidən yoxlanılır.")
+                        mainHandler.postDelayed({ startRecognition("az-AZ", preferGoogle = false) }, 700)
+                        return
+                    }
                     status.text = "Səs xətası: $error"
                     addLine("Sistem", speechErrorMessage(error))
                 }
