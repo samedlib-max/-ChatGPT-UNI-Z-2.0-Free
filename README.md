@@ -35,3 +35,6 @@ The app requests microphone and location permissions at runtime. Internet access
 - Version: 2.0.0-free
 
 The original ChatGPT-UNI-Z repository is separate and is not modified by this project.
+
+## Display layout
+The interface uses a vertically scrollable screen with wider spacing and larger touch targets for in-car displays.
