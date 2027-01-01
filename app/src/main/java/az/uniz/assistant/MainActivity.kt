@@ -47,45 +47,56 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(22, 12, 22, 12)
+            setPadding(16, 8, 16, 8)
             setBackgroundColor(0xFF101827.toInt())
         }
+
         root.addView(TextView(this).apply {
             text = "UNI-Z AI  •  FREE"
-            textSize = 25f
+            textSize = 23f
             gravity = Gravity.CENTER
             setTextColor(0xFFFFFFFF.toInt())
         }, LinearLayout.LayoutParams(-1, 48))
 
         status = TextView(this).apply {
             text = "İnternet bağlantısı tələb olunur"
-            textSize = 14f
+            textSize = 15f
             gravity = Gravity.CENTER
             setTextColor(0xFF9DB4D0.toInt())
+            maxLines = 2
         }
-        root.addView(status, LinearLayout.LayoutParams(-1, 30))
+        root.addView(status, LinearLayout.LayoutParams(-1, 42))
 
+        // Two large buttons per row: readable on landscape car displays.
         val row1 = LinearLayout(this)
         addButton(row1, "🎙 DANIŞ") { listen() }
         addButton(row1, "📍 MÖVQE") { locate() }
-        addButton(row1, "☀ HAVA") { weather() }
-        addButton(row1, "YAXINLIQ") { nearby("restaurant") }
-        root.addView(row1, LinearLayout.LayoutParams(-1, 58))
+        root.addView(row1, LinearLayout.LayoutParams(-1, 62))
 
         val row2 = LinearLayout(this)
-        addButton(row2, "WAZE") { openWaze() }
-        addButton(row2, "YOUTUBE") { openYouTube("YouTube") }
-        addButton(row2, "SAAT") { say("Cihazın yerli vaxtı: " + SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())) }
-        addButton(row2, "TƏMİZLƏ") { log.text = "" }
-        root.addView(row2, LinearLayout.LayoutParams(-1, 54))
+        addButton(row2, "☀ HAVA") { weather() }
+        addButton(row2, "YAXINLIQ") { nearby("restaurant") }
+        root.addView(row2, LinearLayout.LayoutParams(-1, 62))
 
-        val scroll = ScrollView(this)
+        val row3 = LinearLayout(this)
+        addButton(row3, "WAZE") { openWaze() }
+        addButton(row3, "YOUTUBE") { openYouTube("YouTube") }
+        root.addView(row3, LinearLayout.LayoutParams(-1, 62))
+
+        val row4 = LinearLayout(this)
+        addButton(row4, "SAAT") { say("Cihazın yerli vaxtı: " + SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())) }
+        addButton(row4, "TƏMİZLƏ") { log.text = "" }
+        root.addView(row4, LinearLayout.LayoutParams(-1, 62))
+
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+        }
         log = TextView(this).apply {
             textSize = 18f
             setTextColor(0xFFE8EEF7.toInt())
-            setPadding(10, 12, 10, 12)
+            setPadding(12, 12, 12, 12)
         }
-        scroll.addView(log)
+        scroll.addView(log, ScrollView.LayoutParams(-1, -2))
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
     }
@@ -93,10 +104,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun addButton(row: LinearLayout, label: String, action: () -> Unit) {
         row.addView(Button(this).apply {
             text = label
-            textSize = 12f
+            textSize = 16f
             isAllCaps = false
+            minHeight = 54
+            setPadding(8, 4, 8, 4)
             setOnClickListener { action() }
-        }, LinearLayout.LayoutParams(0, -1, 1f).apply { setMargins(4, 3, 4, 3) })
+        }, LinearLayout.LayoutParams(0, -1, 1f).apply { setMargins(5, 4, 5, 4) })
     }
 
     private fun addLine(who: String, text: String) {
