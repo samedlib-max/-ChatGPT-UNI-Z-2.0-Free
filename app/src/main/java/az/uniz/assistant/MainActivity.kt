@@ -1,0 +1,300 @@
+package az.uniz.assistant
+
+import android.Manifest
+import android.app.Activity
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.location.Location
+import android.location.LocationManager
+import android.net.Uri
+import android.os.Bundle
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import android.speech.tts.TextToSpeech
+import android.view.Gravity
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.concurrent.Executors
+import org.json.JSONObject
+
+class MainActivity : Activity(), TextToSpeech.OnInitListener {
+    private lateinit var status: TextView
+    private lateinit var log: TextView
+    private lateinit var tts: TextToSpeech
+    private var recognizer: SpeechRecognizer? = null
+    private var lastLocation: Location? = null
+    private val io = Executors.newSingleThreadExecutor()
+    private val audioRequest = 11
+    private val locationRequest = 12
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        tts = TextToSpeech(this, this)
+        buildUi()
+        say("Salam! Mən UNI-Z AI köməkçisiyəm. Danış düyməsinə toxunub əmr verə bilərsiniz.")
+    }
+
+    private fun buildUi() {
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(22, 12, 22, 12)
+            setBackgroundColor(0xFF101827.toInt())
+        }
+        root.addView(TextView(this).apply {
+            text = "UNI-Z AI  •  FREE"
+            textSize = 25f
+            gravity = Gravity.CENTER
+            setTextColor(0xFFFFFFFF.toInt())
+        }, LinearLayout.LayoutParams(-1, 48))
+
+        status = TextView(this).apply {
+            text = "İnternet bağlantısı tələb olunur"
+            textSize = 14f
+            gravity = Gravity.CENTER
+            setTextColor(0xFF9DB4D0.toInt())
+        }
+        root.addView(status, LinearLayout.LayoutParams(-1, 30))
+
+        val row1 = LinearLayout(this)
+        addButton(row1, "🎙 DANIŞ") { listen() }
+        addButton(row1, "📍 MÖVQE") { locate() }
+        addButton(row1, "☀ HAVA") { weather() }
+        addButton(row1, "YAXINLIQ") { nearby("restaurant") }
+        root.addView(row1, LinearLayout.LayoutParams(-1, 58))
+
+        val row2 = LinearLayout(this)
+        addButton(row2, "WAZE") { openWaze() }
+        addButton(row2, "YOUTUBE") { openYouTube("YouTube") }
+        addButton(row2, "SAAT") { say("Cihazın yerli vaxtı: " + SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())) }
+        addButton(row2, "TƏMİZLƏ") { log.text = "" }
+        root.addView(row2, LinearLayout.LayoutParams(-1, 54))
+
+        val scroll = ScrollView(this)
+        log = TextView(this).apply {
+            textSize = 18f
+            setTextColor(0xFFE8EEF7.toInt())
+            setPadding(10, 12, 10, 12)
+        }
+        scroll.addView(log)
+        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        setContentView(root)
+    }
+
+    private fun addButton(row: LinearLayout, label: String, action: () -> Unit) {
+        row.addView(Button(this).apply {
+            text = label
+            textSize = 12f
+            isAllCaps = false
+            setOnClickListener { action() }
+        }, LinearLayout.LayoutParams(0, -1, 1f).apply { setMargins(4, 3, 4, 3) })
+    }
+
+    private fun addLine(who: String, text: String) {
+        runOnUiThread { log.append(who + ": " + text + "\n\n") }
+    }
+
+    private fun say(text: String) {
+        addLine("UNI-Z AI", text)
+        if (::tts.isInitialized) tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "uniz_reply")
+    }
+
+    override fun onInit(result: Int) {
+        if (result == TextToSpeech.SUCCESS) {
+            val az = tts.setLanguage(Locale("az", "AZ"))
+            if (az == TextToSpeech.LANG_MISSING_DATA || az == TextToSpeech.LANG_NOT_SUPPORTED) {
+                tts.setLanguage(Locale("tr", "TR"))
+            }
+        }
+    }
+
+    private fun listen() {
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            say("Bu cihazda səs tanıma xidməti tapılmadı.")
+            return
+        }
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), audioRequest)
+            return
+        }
+        recognizer?.destroy()
+        recognizer = SpeechRecognizer.createSpeechRecognizer(this)
+        recognizer?.setRecognitionListener(object : RecognitionListener {
+            override fun onReadyForSpeech(params: Bundle?) { status.text = "Dinləyirəm..." }
+            override fun onBeginningOfSpeech() {}
+            override fun onRmsChanged(rmsdB: Float) {}
+            override fun onBufferReceived(buffer: ByteArray?) {}
+            override fun onEndOfSpeech() { status.text = "Emal olunur..." }
+            override fun onError(error: Int) {
+                status.text = "Səs xətası: " + error
+                addLine("Sistem", "Səs tanınmadı. Azərbaycan dili dəstəyi və interneti yoxlayın.")
+            }
+            override fun onResults(results: Bundle?) {
+                status.text = "Hazır"
+                val heard = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+                if (!heard.isNullOrBlank()) command(heard)
+            }
+            override fun onPartialResults(partialResults: Bundle?) {}
+            override fun onEvent(eventType: Int, params: Bundle?) {}
+        })
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "az-AZ")
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "az-AZ")
+        }
+        try { recognizer?.startListening(intent) }
+        catch (e: Exception) { say("Mikrofonu başlatmaq mümkün olmadı.") }
+    }
+
+    private fun command(raw: String) {
+        addLine("Siz", raw)
+        val q = raw.lowercase(Locale("az", "AZ"))
+        when {
+            q.contains("youtube") || q.contains("mahnı") || q.contains("musiqi") || q.contains("video") -> {
+                val search = raw.replace(Regex("(?i)youtube(-da)?|aç|tap|mahnısını|mahnılarını|videonu|musiqini"), "").trim()
+                openYouTube(if (search.isBlank()) "YouTube" else search)
+            }
+            q.contains("waze") || q.contains("marşrut") || q.contains("yol göstər") -> openWaze()
+            q.contains("hava") || q.contains("temperatur") -> weather()
+            q.contains("haradayam") || q.contains("mövqey") || q.contains("yerimi") -> locate()
+            q.contains("yanacaq") || q.contains("benzin") -> nearby("fuel")
+            q.contains("park") || q.contains("dayanacaq") -> nearby("parking")
+            q.contains("restoran") || q.contains("kafe") || q.contains("yemək") -> nearby("restaurant")
+            q.contains("saat") || q.contains("vaxt") -> say("Cihazın yerli vaxtı: " + SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date()))
+            else -> say("Bu əmr hələ əlavə edilməyib. Hava, mövqe, yanacaq, restoran, dayanacaq və YouTube əmrlərini sınayın.")
+        }
+    }
+
+    private fun locate() {
+        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED &&
+            checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), locationRequest)
+            return
+        }
+        try {
+            val manager = getSystemService(LOCATION_SERVICE) as LocationManager
+            var best: Location? = null
+            for (provider in manager.getProviders(true)) {
+                val candidate = manager.getLastKnownLocation(provider) ?: continue
+                if (best == null || candidate.accuracy < best!!.accuracy) best = candidate
+            }
+            lastLocation = best
+            if (best == null) say("GPS mövqeyi hələ əldə edilməyib. GPS-i aktiv edin və yenidən sınayın.")
+            else {
+                val age = ((System.currentTimeMillis() - best!!.time) / 60000).coerceAtLeast(0)
+                val freshness = if (age > 10) "Son məlum mövqedir, $age dəqiqə əvvəl yenilənib." else "Mövqe alındı."
+                say(freshness + " Koordinatlar: " + best!!.latitude + ", " + best!!.longitude)
+            }
+        } catch (e: SecurityException) {
+            say("Mövqe icazəsi verilməyib.")
+        }
+    }
+
+    private fun weather() {
+        val loc = lastLocation
+        if (loc == null) { say("Əvvəlcə mövqeyinizi alın.") ; return }
+        status.text = "Hava məlumatı yüklənir..."
+        io.execute {
+            try {
+                val url = URL("https://api.open-meteo.com/v1/forecast?latitude=" + loc.latitude +
+                    "&longitude=" + loc.longitude + "&current=temperature_2m,relative_humidity_2m,apparent_temperature,wind_speed_10m")
+                val current = JSONObject(fetch(url)).getJSONObject("current")
+                val answer = "Temperatur " + current.getDouble("temperature_2m").toInt() +
+                    " dərəcədir. Hiss olunan " + current.getDouble("apparent_temperature").toInt() +
+                    " dərəcə, rütubət " + current.getInt("relative_humidity_2m") +
+                    " faiz, külək " + current.getDouble("wind_speed_10m").toInt() + " km/saat."
+                runOnUiThread { status.text = "Hava yeniləndi" }
+                say(answer)
+            } catch (e: Exception) {
+                runOnUiThread { status.text = "Hava məlumatı alınmadı" }
+                say("Hava məlumatını almaq mümkün olmadı. İnterneti yoxlayın.")
+            }
+        }
+    }
+
+    private fun nearby(type: String) {
+        val loc = lastLocation
+        if (loc == null) { say("Yaxınlıqdakı yerləri tapmaq üçün əvvəlcə mövqeyinizi alın.") ; return }
+        val filter = when (type) {
+            "fuel" -> "node[\"amenity\"=\"fuel\"](around:5000,LAT,LON);"
+            "parking" -> "node[\"amenity\"=\"parking\"](around:5000,LAT,LON);"
+            else -> "node[\"amenity\"~\"restaurant|cafe|fast_food\"](around:5000,LAT,LON);"
+        }.replace("LAT", loc.latitude.toString()).replace("LON", loc.longitude.toString())
+        val query = "[out:json][timeout:15];(" + filter + ");out center 12;"
+        status.text = "Xəritədə axtarılır..."
+        io.execute {
+            try {
+                val encoded = URLEncoder.encode(query, "UTF-8")
+                val json = JSONObject(fetch(URL("https://overpass-api.de/api/interpreter?data=" + encoded)))
+                val elements = json.getJSONArray("elements")
+                val names = ArrayList<String>()
+                for (i in 0 until minOf(elements.length(), 8)) {
+                    val tags = elements.getJSONObject(i).optJSONObject("tags")
+                    val name = tags?.optString("name", "") ?: ""
+                    if (name.isNotBlank()) names.add(name)
+                }
+                runOnUiThread { status.text = "Axtarış tamamlandı" }
+                if (names.isEmpty()) say("Xəritədə adlandırılmış obyekt tapılmadı. Bu, həmin obyektlərin olmadığı demək deyil.")
+                else {
+                    val label = when (type) { "fuel" -> "Yanacaqdoldurma məntəqələri"; "parking" -> "Dayanacaqlar"; else -> "Restoran və kafelər" }
+                    say(label + ": " + names.joinToString(", ") + ". Bu xəritə məlumatıdır, canlı boş yer və ya qiymət məlumatı deyil.")
+                }
+            } catch (e: Exception) {
+                runOnUiThread { status.text = "Axtarış alınmadı" }
+                say("Yaxınlıqdakı obyektləri tapmaq mümkün olmadı. Sonra yenidən sınayın.")
+            }
+        }
+    }
+
+    private fun openWaze() {
+        val loc = lastLocation
+        val uri = if (loc != null) Uri.parse("https://waze.com/ul?ll=" + loc.latitude + "," + loc.longitude + "&navigate=yes")
+                  else Uri.parse("https://waze.com/ul")
+        openExternal(uri, "Waze")
+    }
+
+    private fun openYouTube(query: String) {
+        val encoded = URLEncoder.encode(query, "UTF-8")
+        openExternal(Uri.parse("https://www.youtube.com/results?search_query=" + encoded), "YouTube")
+    }
+
+    private fun openExternal(uri: Uri, name: String) {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, uri))
+            addLine("UNI-Z AI", name + " açılır.")
+        } catch (e: Exception) { say(name + " açıla bilmədi. Tətbiqin quraşdırıldığını yoxlayın.") }
+    }
+
+    private fun fetch(url: URL): String {
+        val connection = url.openConnection() as HttpURLConnection
+        connection.connectTimeout = 12000
+        connection.readTimeout = 15000
+        connection.setRequestProperty("User-Agent", "UNI-Z-AI-Free/2.0")
+        return try { connection.inputStream.bufferedReader().use { it.readText() } }
+        finally { connection.disconnect() }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, results: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, results)
+        if (results.isNotEmpty() && results.all { it == PackageManager.PERMISSION_GRANTED }) {
+            if (requestCode == audioRequest) listen()
+            if (requestCode == locationRequest) locate()
+        } else say("Lazımi icazə verilmədi.")
+    }
+
+    override fun onDestroy() {
+        recognizer?.destroy()
+        if (::tts.isInitialized) tts.shutdown()
+        io.shutdownNow()
+        super.onDestroy()
+    }
+}
